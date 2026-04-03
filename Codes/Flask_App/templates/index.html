@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Stock Trend Analysis Dashboard</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+</head>
+<body class="theme-light">
+    <main class="container py-4 py-md-5">
+        <section class="hero-panel mb-4 mb-md-5">
+            <div class="d-flex flex-wrap align-items-start justify-content-between gap-3">
+                <div>
+                    <p class="kicker mb-2">Flask + Machine Learning Dashboard</p>
+                    <h1 class="display-6 fw-bold mb-2">AI Stock Market Trend Analysis</h1>
+                    <p class="text-secondary mb-0">
+                        Enter a ticker like AAPL, RELIANCE.NS, or TCS.NS to fetch historical data,
+                        train a regression model, and predict future trend direction.
+                    </p>
+                </div>
+                <button id="themeToggle" type="button" class="btn btn-outline-secondary">
+                    <i class="bi bi-moon-stars"></i>
+                    Toggle Theme
+                </button>
+            </div>
+        </section>
+
+        <section class="card shadow-sm border-0 mb-4 form-card">
+            <div class="card-body p-4">
+                <form id="analysisForm" method="POST" action="/" class="row g-3">
+                    <div class="col-md-4">
+                        <label for="ticker" class="form-label fw-semibold">Stock Ticker</label>
+                        <input
+                            type="text"
+                            class="form-control"
+                            id="ticker"
+                            name="ticker"
+                            placeholder="AAPL or TCS.NS"
+                            value="{{ ticker }}"
+                            required
+                        >
+                    </div>
+                    <div class="col-md-4">
+                        <label for="prediction_days" class="form-label fw-semibold">Future Days to Predict</label>
+                        <input
+                            type="number"
+                            class="form-control"
+                            id="prediction_days"
+                            name="prediction_days"
+                            min="1"
+                            max="30"
+                            value="{{ prediction_days }}"
+                            required
+                        >
+                    </div>
+                    <div class="col-md-4">
+                        <label for="compare_tickers" class="form-label fw-semibold">
+                            Compare Tickers (optional)
+                        </label>
+                        <input
+                            type="text"
+                            class="form-control"
+                            id="compare_tickers"
+                            name="compare_tickers"
+                            placeholder="AAPL, MSFT, GOOG"
+                            value="{{ compare_tickers }}"
+                        >
+                    </div>
+                    <div class="col-12 d-flex gap-2 flex-wrap">
+                        <button type="submit" class="btn btn-primary px-4">Analyze</button>
+                        <button type="reset" class="btn btn-outline-dark">Clear</button>
+                    </div>
+                </form>
+            </div>
+        </section>
+
+        <div id="loadingOverlay" class="loading-overlay d-none">
+            <div class="text-center">
+                <div class="spinner-border text-light mb-3" role="status"></div>
+                <p class="text-light mb-0">Fetching data and training model...</p>
+            </div>
+        </div>
+
+        {% if error_message %}
+            <div class="alert alert-danger shadow-sm" role="alert">{{ error_message }}</div>
+        {% endif %}
+
+        {% if analysis %}
+            <section class="row g-3 mb-3">
+                <div class="col-sm-6 col-lg-3">
+                    <div class="metric-card up-shadow">
+                        <p class="metric-label">Latest Close</p>
+                        <h3>${{ "%.2f"|format(analysis.latest_data.close) }}</h3>
+                    </div>
+                </div>
+                <div class="col-sm-6 col-lg-3">
+                    <div class="metric-card">
+                        <p class="metric-label">Predicted ({{ analysis.prediction_days }}d)</p>
+                        <h3>${{ "%.2f"|format(analysis.last_predicted_price) }}</h3>
+                    </div>
+                </div>
+                <div class="col-sm-6 col-lg-3">
+                    <div class="metric-card">
+                        <p class="metric-label">Trend</p>
+                        <h3 class="{{ 'text-success' if analysis.trend == 'Up' else 'text-danger' }}">
+                            {{ analysis.trend }}
+                        </h3>
+                    </div>
+                </div>
+                <div class="col-sm-6 col-lg-3">
+                    <div class="metric-card">
+                        <p class="metric-label">R2 Score</p>
+                        <h3>{{ "%.3f"|format(analysis.r2) }}</h3>
+                    </div>
+                </div>
+            </section>
+
+            <section class="card shadow-sm border-0 mb-3">
+                <div class="card-body">
+                    <h5 class="mb-3">Latest Historical Snapshot for {{ analysis.ticker }}</h5>
+                    <div class="table-responsive">
+                        <table class="table table-striped table-hover align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Date</th>
+                                    <th>Open</th>
+                                    <th>High</th>
+                                    <th>Low</th>
+                                    <th>Close</th>
+                                    <th>Volume</th>
+                                    <th>MA 50</th>
+                                    <th>MA 100</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td>{{ analysis.latest_data.date }}</td>
+                                    <td>{{ "%.2f"|format(analysis.latest_data.open) }}</td>
+                                    <td>{{ "%.2f"|format(analysis.latest_data.high) }}</td>
+                                    <td>{{ "%.2f"|format(analysis.latest_data.low) }}</td>
+                                    <td>{{ "%.2f"|format(analysis.latest_data.close) }}</td>
+                                    <td>{{ analysis.latest_data.volume }}</td>
+                                    <td>{{ "%.2f"|format(analysis.latest_data.ma50) }}</td>
+                                    <td>{{ "%.2f"|format(analysis.latest_data.ma100) }}</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <section class="card shadow-sm border-0 mb-3">
+                <div class="card-body">
+                    <h5 class="mb-3">Price + Moving Average (50/100)</h5>
+                    {{ analysis.price_chart | safe }}
+                </div>
+            </section>
+
+            <section class="card shadow-sm border-0 mb-3">
+                <div class="card-body">
+                    <h5 class="mb-3">Predicted vs Actual</h5>
+                    <p class="small text-secondary">RMSE: {{ "%.4f"|format(analysis.rmse) }}</p>
+                    {{ analysis.actual_vs_pred_chart | safe }}
+                </div>
+            </section>
+
+            <section class="card shadow-sm border-0 mb-3">
+                <div class="card-body">
+                    <h5 class="mb-3">Future Forecast</h5>
+                    {{ analysis.future_chart | safe }}
+                    <p class="mt-2 mb-0 fw-semibold">
+                        Buy/Sell Suggestion:
+                        {% if analysis.trend == 'Up' %}
+                            <span class="text-success">Potential Buy Bias</span>
+                        {% else %}
+                            <span class="text-danger">Potential Sell or Caution Bias</span>
+                        {% endif %}
+                    </p>
+                </div>
+            </section>
+        {% endif %}
+
+        {% if comparison_chart %}
+            <section class="card shadow-sm border-0 mb-3">
+                <div class="card-body">
+                    <h5 class="mb-3">Multi-Stock Comparison</h5>
+                    {{ comparison_chart | safe }}
+                </div>
+            </section>
+        {% endif %}
+    </main>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>
